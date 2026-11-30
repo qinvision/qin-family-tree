@@ -60,7 +60,129 @@
   mark{background:#ffe9a8;}
   .hintbar{font-size:12px;color:var(--muted);margin:6px 2px;}
   @media (max-width:900px){ .layout{flex-direction:column;} #side{width:100%;position:static;} }
+
+  /* 入口访问门 */
+  html.denied body{display:none!important;}
+  #gateLayer{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#2b2620,#4a3524);padding:20px;}
+  #gateLayer .gate-card{background:#fff;border-radius:14px;padding:30px 26px;width:320px;max-width:90vw;box-shadow:0 18px 50px rgba(0,0,0,.35);text-align:center;font-family:inherit;}
+  #gateLayer h2{margin:0 0 6px;font-size:18px;color:#8a5a2b;letter-spacing:2px;}
+  #gateLayer p{margin:0 0 18px;font-size:12.5px;color:#8a8172;}
+  #gateLayer input{width:100%;padding:10px 12px;font-size:16px;letter-spacing:6px;text-align:center;border:1px solid #e3ddd0;border-radius:8px;outline:none;box-sizing:border-box;}
+  #gateLayer button{margin-top:14px;width:100%;padding:10px;border:none;border-radius:8px;background:#8a5a2b;color:#fff;font-size:14px;cursor:pointer;letter-spacing:2px;}
+  #gateLayer .gate-msg{margin-top:10px;font-size:12.5px;color:#b8352a;min-height:18px;}
+  #gateLayer.shake{animation:gateShake .3s;}
+  @keyframes gateShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+
+  /* 编辑弹窗 */
+  .dlg-backdrop{position:fixed;inset:0;z-index:60;background:rgba(43,38,32,.45);display:flex;align-items:center;justify-content:center;padding:20px;}
+  .dlg-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;width:380px;max-width:92vw;box-shadow:0 14px 36px rgba(0,0,0,.25);}
+  .dlg-title{margin:0 0 14px;font-size:16px;color:var(--accent);}
+  .dlg-row{margin-bottom:12px;}
+  .dlg-row label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px;}
+  .dlg-row input,.dlg-row textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px;background:#fff;color:var(--text);outline:none;box-sizing:border-box;}
+  .dlg-row textarea{resize:vertical;line-height:1.7;min-height:330px;}
+  .dlg-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;}
+  .dlg-btn{padding:8px 18px;border:1px solid var(--line);background:#fff;border-radius:7px;font-size:13px;cursor:pointer;color:var(--text);}
+  .dlg-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
 </style>
+<script>
+/* 入口访问门：源码不含明文口令，仅存加盐 SHA-256 摘要（base64 分片打乱存储） */
+(function(){
+  var GATE_KEY = 'yiren_gate_v1';
+  var SALT = 'q1n.7x9K_zupu';
+  var _S = ["FGoksUXk","C3oYs=","nhmYXKLo","9l9DxXj","sbM+Mkvo","UV6DzpV"];
+  var _O = [2,5,0,4,1,3];
+
+  function digestTarget(){ var pos=new Array(6); for(var i=0;i<6;i++){ pos[_O[i]]=_S[i]; } return pos.join(""); }
+  function b64ToHex(b64){ var bin=atob(b64),hex=""; for(var i=0;i<bin.length;i++){ hex+=("0"+bin.charCodeAt(i).toString(16)).slice(-2); } return hex; }
+
+  var _K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+
+  function rotr(x,n){ return (x>>>n)|(x<<(32-n)); }
+  function sha256Hex(str){
+    var utf8=unescape(encodeURIComponent(str)), bytes=[];
+    for(var i=0;i<utf8.length;i++){ bytes.push(utf8.charCodeAt(i)); }
+    var len=bytes.length*8;
+    bytes.push(0x80);
+    while(bytes.length%64!==56){ bytes.push(0); }
+    var hi=Math.floor(len/4294967296), lo=len>>>0;
+    bytes.push((hi>>>24)&255,(hi>>>16)&255,(hi>>>8)&255,hi&255,
+               (lo>>>24)&255,(lo>>>16)&255,(lo>>>8)&255,lo&255);
+    var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var w=new Array(64);
+    for(var off=0;off<bytes.length;off+=64){
+      for(i=0;i<16;i++){ w[i]=(bytes[off+i*4]<<24)|(bytes[off+i*4+1]<<16)|(bytes[off+i*4+2]<<8)|bytes[off+i*4+3]; }
+      for(i=16;i<64;i++){
+        var x=w[i-15], y=w[i-2];
+        var s0=rotr(x,7)^rotr(x,18)^(x>>>3);
+        var s1=rotr(y,17)^rotr(y,19)^(y>>>10);
+        w[i]=(w[i-16]+s0+w[i-7]+s1)|0;
+      }
+      var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+      for(i=0;i<64;i++){
+        var S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
+        var ch=(e&f)^(~e&g);
+        var t1=(h+S1+ch+_K[i]+w[i])|0;
+        var S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
+        var mj=(a&b)^(a&c)^(b&c);
+        var t2=(S0+mj)|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+      }
+      H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+      H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+    }
+    var out="";
+    for(i=0;i<8;i++){ out+=("00000000"+(H[i]>>>0).toString(16)).slice(-8); }
+    return out;
+  }
+
+  function isAllowed(){ try{ return sessionStorage.getItem(GATE_KEY)==='1'; }catch(e){ return false; } }
+  if(isAllowed()) return;
+  document.documentElement.classList.add('denied');
+
+  var layer=null;
+  function passGate(){
+    try{ sessionStorage.setItem(GATE_KEY,'1'); }catch(e){}
+    document.documentElement.classList.remove('denied');
+    var g=document.getElementById('gateLayer'); if(g) g.remove(); layer=null;
+  }
+  function buildGate(){
+    if(layer||document.getElementById('gateLayer')) return;
+    layer=document.createElement('div');
+    layer.id='gateLayer';
+    layer.innerHTML='<div class="gate-card">'+
+      '<h2>以仁公世系</h2><p>本页为私密家谱，请输入访问密码</p>'+
+      '<input id="gatePwd" type="password" autocomplete="off" placeholder="请输入密码">'+
+      '<button id="gateBtn">进入</button>'+
+      '<div class="gate-msg" id="gateMsg"></div></div>';
+    document.documentElement.appendChild(layer);
+    var input=layer.querySelector('#gatePwd');
+    var msg=layer.querySelector('#gateMsg');
+    function submit(){
+      var val=input.value||'';
+      if(!val){ msg.textContent='请输入密码'; return; }
+      if(sha256Hex(SALT+val)===b64ToHex(digestTarget())){ passGate(); }
+      else{
+        msg.textContent='密码错误，请重新输入';
+        layer.classList.remove('shake'); void layer.offsetWidth; layer.classList.add('shake');
+        input.value=''; input.focus();
+      }
+    }
+    layer.querySelector('#gateBtn').addEventListener('click',submit);
+    input.addEventListener('keydown',function(e){ if(e.key==='Enter') submit(); });
+    setTimeout(function(){ try{input.focus();}catch(e){} },60);
+  }
+  window.__zupuPass=passGate;
+  if(document.body) buildGate(); else document.addEventListener('DOMContentLoaded',buildGate);
+})();
+</script>
 </head>
 <body>
 <header>
@@ -306,20 +428,68 @@ function selectNode(id){
   });
   render();
 }
-function act(a,id){
+/* 通用录入弹窗：fields=[{key,label,type:'text'|'textarea',value,placeholder}]，保存回调返回填写值，取消返回 null */
+function openFormDialog(opts){
+  return new Promise(resolve=>{
+    const back=document.createElement('div');
+    back.className='dlg-backdrop';
+    back.innerHTML='<div class="dlg-card">'+
+      '<h3 class="dlg-title">'+escapeHtml(opts.title)+'</h3>'+
+      '<div class="dlg-fields"></div>'+
+      '<div class="dlg-actions">'+
+        '<button class="dlg-btn" data-x="cancel">取消</button>'+
+        '<button class="dlg-btn primary" data-x="ok">保存</button>'+
+      '</div></div>';
+    const fieldsBox=back.querySelector('.dlg-fields');
+    const inputs={};
+    (opts.fields||[]).forEach(f=>{
+      const row=document.createElement('div'); row.className='dlg-row';
+      const lab=document.createElement('label'); lab.textContent=f.label;
+      let el;
+      if(f.type==='textarea'){ el=document.createElement('textarea'); el.rows=f.rows||14; }
+      else{ el=document.createElement('input'); el.type='text'; }
+      el.value=f.value||''; el.placeholder=f.placeholder||'';
+      inputs[f.key]=el;
+      row.append(lab,el); fieldsBox.appendChild(row);
+    });
+    function close(val){ back.remove(); resolve(val); }
+    back.querySelector('[data-x=cancel]').onclick=()=>close(null);
+    back.querySelector('[data-x=ok]').onclick=()=>{
+      const out={}; Object.keys(inputs).forEach(k=>out[k]=inputs[k].value);
+      close(out);
+    };
+    back.addEventListener('mousedown',e=>{ if(e.target===back) close(null); });
+    document.body.appendChild(back);
+    const first=fieldsBox.querySelector('input,textarea'); if(first) first.focus();
+  });
+}
+
+async function act(a,id){
   const n=NODES[id];
   if(a==='addChild'){
-    const name=prompt('新子节点姓名：'); if(!name) return;
+    const v=await openFormDialog({title:'新增子节点',fields:[
+      {key:'name',label:'姓名',type:'text',value:'',placeholder:'如 永泰'},
+      {key:'detail',label:'详情',type:'textarea',value:'',placeholder:'人物事迹 / 生平…'}
+    ]});
+    if(!v||!v.name.trim()) return;
     const cid=Math.max(0,...Object.keys(NODES).map(Number))+1;
-    NODES[cid]={id:cid,name:name.trim(),gen:Math.min(n.gen+1,24),hint:'',detail:'',parent:id,children:[],childNames:[]};
+    NODES[cid]={id:cid,name:v.name.trim(),gen:Math.min(n.gen+1,24),hint:'',detail:v.detail.trim(),parent:id,children:[],childNames:[]};
     n.children.push(cid); collapsed.delete(id); persist(); selectNode(cid);
   } else if(a==='edit'){
-    const name=prompt('姓名：',n.name); if(name!=null) n.name=name.trim();
-    const detail=prompt('详情：',n.detail); if(detail!=null) n.detail=detail;
+    const v=await openFormDialog({title:'编辑节点',fields:[
+      {key:'name',label:'姓名',type:'text',value:n.name,placeholder:'姓名'},
+      {key:'detail',label:'详情',type:'textarea',value:n.detail||'',placeholder:'人物事迹 / 生平…'}
+    ]});
+    if(!v) return;
+    if(v.name!=null) n.name=v.name.trim();
+    if(v.detail!=null) n.detail=v.detail.trim();
     persist(); selectNode(id);
   } else if(a==='reparent'){
-    const pname=prompt('输入新父节点姓名（在列表中选择第一个同名）：'); if(!pname) return;
-    const cand=Object.values(NODES).filter(x=>x.name===pname.trim());
+    const v=await openFormDialog({title:'改挂到父节点',fields:[
+      {key:'pname',label:'新父节点姓名',type:'text',value:'',placeholder:'输入列表中已存在的姓名'}
+    ]});
+    if(!v||!v.pname||!v.pname.trim()) return;
+    const cand=Object.values(NODES).filter(x=>x.name===v.pname.trim());
     if(!cand.length){ alert('未找到同名节点'); return; }
     const target=cand[0].id;
     if(!reparent(id,target)) alert('无法挂接：不能挂到自己或后代。');
@@ -416,13 +586,9 @@ document.getElementById('btnReset').onclick=()=>{
 function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 loadInitial();
-// 默认折叠第 3 代以下（保留前两层展开）；未挂接支系默认展开
+// 初次打开默认折叠：仅保留根节点展开，其余分支（含未挂接支系）全部收拢
 if(!localStorage.getItem(LS_KEY)){
-  Object.values(NODES).forEach(n=>{ if(n.gen>=3) collapsed.add(n.id); });
-  orphans.forEach(oid=>{
-    const stack=[oid];
-    while(stack.length){ const x=stack.pop(); collapsed.delete(x); (NODES[x]?.children||[]).forEach(c=>stack.push(c)); }
-  });
+  collapsed=new Set(Object.keys(NODES).map(Number).filter(id=>id!==mainRoot));
 }
 render();
 </script>
